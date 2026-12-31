@@ -22,7 +22,8 @@ const questions = [
     answer: "Cascading Style Sheets",
   },
   {
-    question: "Which language is commonly used to add interactivity to web pages?",
+    question:
+      "Which language is commonly used to add interactivity to web pages?",
     choices: ["JavaScript", "SQL", "C", "Bash"],
     answer: "JavaScript",
   },
@@ -70,6 +71,16 @@ const questions = [
 
 export default function App() {
   const [quizStatus, setQuizStatus] = useState(false);
+  const [quizComplete, setQuizComplete] = useState(false);
+  const [activeCard, setActiveCard] = useState(1);
+  const [answers, setAnswers] = useState({});
+
+  const selectedAnswer = answers[activeCard] ?? null;
+  const progress = Math.round((activeCard / questions.length) * 100);
+  const correctAnswers = questions.filter(
+    (question, index) => answers[index + 1] === question.answer,
+  ).length;
+  const answeredQuestions = Object.keys(answers).length;
 
   return (
     <div className="app">
@@ -88,30 +99,64 @@ export default function App() {
         </button>
       )}
 
-      {quizStatus && (
+      {quizStatus && !quizComplete && (
         <main className="quiz-screen">
           <div className="quiz-progress">
-            <span>10 Sample Questions</span>
-            <ProgressBar />
+            <span>10 Questions</span>
+            <ProgressBar progress={progress} />
           </div>
+          <QuestionCard
+            key={questions[activeCard - 1].question}
+            number={activeCard}
+            question={questions[activeCard - 1].question}
+            choices={questions[activeCard - 1].choices}
+            answer={questions[activeCard - 1].answer}
+            selectedAnswer={selectedAnswer}
+            onSelectAnswer={handleSelectAnswer}
+          />
 
-          {questions.map((question, index) => (
-            <QuestionCard
-              key={question.question}
-              number={index + 1}
-              question={question.question}
-              choices={question.choices}
-              answer={question.answer}
-            />
-          ))}
-          <Navigation />
+          <Navigation
+            onNext={handleNext}
+            onPrevious={handlePrevious}
+            activeCard={activeCard}
+            onSubmit={() => setQuizComplete(true)}
+          />
         </main>
+      )}
+
+      {quizComplete && (
+        <ResultsCard
+          score={correctAnswers}
+          total={questions.length}
+          incorrect={answeredQuestions - correctAnswers}
+          unanswered={questions.length - answeredQuestions}
+          onRestart={handleRestart}
+        />
       )}
     </div>
   );
+
+  function handleNext() {
+    if (activeCard < 10) setActiveCard((activeCard) => activeCard + 1);
+  }
+
+  function handlePrevious() {
+    setActiveCard((activeCard) => activeCard - 1);
+  }
+
+  function handleSelectAnswer(choice) {
+    setAnswers((previous) => ({ ...previous, [activeCard]: choice }));
+  }
+
+  function handleRestart() {
+    setQuizStatus(false);
+    setQuizComplete(false);
+    setActiveCard(1);
+    setAnswers({});
+  }
 }
 
-function ProgressBar() {
+function ProgressBar({ progress }) {
   return (
     <div
       className="progress-bar"
@@ -119,39 +164,133 @@ function ProgressBar() {
       aria-label="Quiz progress"
       aria-valuemin="0"
       aria-valuemax="100"
-      aria-valuenow="20"
+      aria-valuenow={progress}
     >
-      <div className="progress-bar-fill" />
+      <div className="progress-bar-fill" style={{ width: `${progress}%` }} />
     </div>
   );
 }
 
-function QuestionCard({ number, question, choices, answer }) {
+function QuestionCard({
+  number,
+  question,
+  choices,
+  answer,
+  selectedAnswer,
+  onSelectAnswer,
+}) {
   return (
     <section className="question-card">
-      <h2>{number}. {question}</h2>
-      <ul className="answer-options">
-        {choices.map((choice) => (
-          <li
-            className={`answer-option ${choice === answer ? "is-correct" : ""}`}
-            key={choice}
-          >
-            {choice}
-          </li>
-        ))}
+      <h2>
+        {number}. {question}
+      </h2>
+      <ul className="answer-options ">
+        {choices.map((choice) => {
+          const selected = choice === selectedAnswer;
+          const className =
+            selectedAnswer === null
+              ? ""
+              : choice === answer
+                ? "is-correct"
+                : selected
+                  ? "is-wrong"
+                  : "";
+
+          return (
+            <li key={choice}>
+              <button
+                type="button"
+                className={`answer-option ${className}`}
+                aria-pressed={selected}
+                onClick={() => onSelectAnswer(choice)}
+                disabled={selectedAnswer ? true : false}
+              >
+                {choice}
+              </button>
+            </li>
+          );
+        })}
       </ul>
-      <p className="correct-answer">Correct answer: {answer}</p>
+      {selectedAnswer ? (
+        <p className="correct-answer">Correct answer: {answer}</p>
+      ) : (
+        ""
+      )}
     </section>
   );
 }
 
-function Navigation() {
+function Navigation({ onNext, activeCard, onPrevious, onSubmit }) {
   return (
     <nav className="quiz-navigation" aria-label="Quiz navigation">
-      <button className="secondary-button" type="button" disabled>
+      <button
+        className="secondary-button"
+        type="button"
+        disabled={activeCard <= 1}
+        onClick={onPrevious}
+      >
         Previous
       </button>
-      <button type="button">Next</button>
+      {activeCard < 10 ? (
+        <button type="button" onClick={onNext}>
+          Next
+        </button>
+      ) : (
+        <button type="button" onClick={onSubmit}>
+          Submit
+        </button>
+      )}
     </nav>
+  );
+}
+
+function ResultsCard({ score, total, incorrect, unanswered, onRestart }) {
+  const accuracy = Math.round((score / total) * 100);
+
+  return (
+    <section className="results-card" aria-labelledby="results-title">
+      <h1 id="results-title">Quiz Results</h1>
+      <div className="results-divider" />
+
+      <div className="results-grid">
+        <div className="score-block">
+          <span className="result-label">Your score</span>
+          <p className="score-value">
+            {score}
+            <span> / {total}</span>
+          </p>
+        </div>
+
+        <div className="accuracy-block">
+          <span className="result-label">Accuracy</span>
+          <p className="accuracy-value">{accuracy}%</p>
+        </div>
+
+        <dl className="breakdown">
+          <div>
+            <dt>Correct</dt>
+            <dd>{score}</dd>
+          </div>
+          <div>
+            <dt>Incorrect</dt>
+            <dd>{incorrect}</dd>
+          </div>
+          <div>
+            <dt>Unanswered</dt>
+            <dd>{unanswered}</dd>
+          </div>
+
+          <div>
+            <button
+              type="button"
+              className="restart-button"
+              onClick={onRestart}
+            >
+              Restart the quiz
+            </button>
+          </div>
+        </dl>
+      </div>
+    </section>
   );
 }
